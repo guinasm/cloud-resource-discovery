@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from crd.core.models.resource import Resource
-from crd.providers.aws.collectors._util import ec2_style_tags, provenance
+from crd.providers.aws.collectors._util import key_value_tags, provenance
 from crd.providers.aws.provider import AwsCollectionContext
 
 
@@ -34,7 +34,7 @@ class VpcCollector:
     def _normalize(self, vpc: dict[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_vpcs` entry into a `Resource`."""
         vpc_id = vpc["VpcId"]
-        tags = ec2_style_tags(vpc.get("Tags"))
+        tags = key_value_tags(vpc.get("Tags"))
         return Resource(
             provider="aws",
             service=self.service,
@@ -73,7 +73,7 @@ class SubnetCollector:
     def _normalize(self, subnet: dict[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_subnets` entry into a `Resource`."""
         subnet_id = subnet["SubnetId"]
-        tags = ec2_style_tags(subnet.get("Tags"))
+        tags = key_value_tags(subnet.get("Tags"))
         return Resource(
             provider="aws",
             service=self.service,
@@ -114,7 +114,7 @@ class SecurityGroupCollector:
     def _normalize(self, group: dict[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_security_groups` entry into a `Resource`."""
         group_id = group["GroupId"]
-        tags = ec2_style_tags(group.get("Tags"))
+        tags = key_value_tags(group.get("Tags"))
         return Resource(
             provider="aws",
             service=self.service,

@@ -93,6 +93,81 @@ resource "aws_iam_role_policy" "discovery_read" {
           "s3:GetBucketTagging",
         ]
         Resource = "arn:aws:s3:::*"
+      },
+      {
+        # aws.iam.role, aws.iam.user, aws.iam.policy - IAM list/read actions
+        # do not support resource-level restriction.
+        Sid    = "IamRead"
+        Effect = "Allow"
+        Action = [
+          "iam:ListRoles",
+          "iam:ListRoleTags",
+          "iam:ListUsers",
+          "iam:ListUserTags",
+          "iam:ListPolicies",
+          "iam:ListPolicyTags",
+        ]
+        Resource = "*"
+      },
+      {
+        # aws.lambda.function
+        Sid    = "LambdaRead"
+        Effect = "Allow"
+        Action = [
+          "lambda:ListFunctions",
+          "lambda:ListTags",
+        ]
+        Resource = "*"
+      },
+      {
+        # aws.rds.instance
+        Sid      = "RdsDescribe"
+        Effect   = "Allow"
+        Action   = ["rds:DescribeDBInstances"]
+        Resource = "*"
+      },
+      {
+        # aws.elb.load_balancer (ALB/NLB via the elbv2 API)
+        Sid    = "ElbDescribe"
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:DescribeLoadBalancers",
+          "elasticloadbalancing:DescribeTags",
+        ]
+        Resource = "*"
+      },
+      {
+        # aws.dynamodb.table
+        Sid    = "DynamoDbRead"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:ListTables",
+          "dynamodb:DescribeTable",
+          "dynamodb:ListTagsOfResource",
+        ]
+        Resource = "*"
+      },
+      {
+        # aws.sqs.queue
+        Sid    = "SqsRead"
+        Effect = "Allow"
+        Action = [
+          "sqs:ListQueues",
+          "sqs:GetQueueAttributes",
+          "sqs:ListQueueTags",
+        ]
+        Resource = "*"
+      },
+      {
+        # aws.sns.topic
+        Sid    = "SnsRead"
+        Effect = "Allow"
+        Action = [
+          "sns:ListTopics",
+          "sns:GetTopicAttributes",
+          "sns:ListTagsForResource",
+        ]
+        Resource = "*"
       }
     ]
   })

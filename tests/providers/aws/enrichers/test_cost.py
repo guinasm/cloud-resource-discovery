@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock
 
+import pytest
+
 from crd.core.models.resource import Resource
 from crd.providers.aws.enrichers.cost import CostEnricher
 from crd.providers.aws.provider import AwsCollectionContext
@@ -46,6 +48,31 @@ def _on_demand_price_list_response(price_per_hour: str) -> dict[str, object]:
         }
     }
     return {"PriceList": [json.dumps(product)]}
+
+
+def _rds_instance(**metadata_overrides: object) -> Resource:
+    metadata: dict[str, object] = {
+        "instance_class": "db.t3.micro",
+        "engine": "postgres",
+        "multi_az": False,
+    }
+    metadata.update(metadata_overrides)
+    return make_resource(
+        resource_id="db-1",
+        service="rds",
+        resource_type="instance",
+        native_id="arn:aws:rds:sa-east-1:123456789012:db:db-1",
+        metadata=metadata,
+    )
+
+
+def _usage_based_resource(service: str, resource_type: str, resource_id: str) -> Resource:
+    return make_resource(
+        resource_id=resource_id,
+        service=service,
+        resource_type=resource_type,
+        native_id=f"arn:aws:{service}:sa-east-1:123456789012:{resource_id}",
+    )
 
 
 def test_non_ec2_instance_resources_are_left_untouched(
@@ -172,3 +199,126 @@ def test_all_lookups_failing_does_not_raise(
     [result] = CostEnricher().enrich([instance], aws_context)
 
     assert result.cost is None
+
+
+def test_rds_uses_cost_explorer_when_it_has_data(
+    aws_context: AwsCollectionContext, clients: dict[str, object]
+) -> None:
+    instance = _rds_instance()
+    clients["ce"] = MagicMock()
+    clients["ce"].get_cost_and_usage_with_resources.return_value = _cost_explorer_response("2.5")
+
+    [result] = CostEnricher().enrich([instance], aws_context)
+
+    assert result.cost is not None
+    assert result.cost.amount == 2.5
+    assert result.cost.source == "aws-cost-explorer"
+    assert result.cost.metadata["pricing_model"] == "on-demand"
+    assert "pricing" not in clients
+
+
+def test_rds_falls_back_to_on_demand_price_when_cost_explorer_has_no_data(
+    aws_context: AwsCollectionContext, clients: dict[str, object]
+) -> None:
+    instance = _rds_instance(engine="postgres", multi_az=True)
+    clients["ce"] = MagicMock()
+    clients["ce"].get_cost_and_usage_with_resources.return_value = _empty_cost_explorer_response()
+    clients["pricing"] = MagicMock()
+    clients["pricing"].get_products.return_value = _on_demand_price_list_response("0.034")
+
+    [result] = CostEnricher().enrich([instance], aws_context)
+
+    assert result.cost is not None
+    assert result.cost.amount == 0.034
+    assert result.cost.source == "aws-pricing-api"
+    assert result.cost.confidence == "medium"
+
+    filters = clients["pricing"].get_products.call_args.kwargs["Filters"]
+    filter_values = {f["Field"]: f["Value"] for f in filters}
+    assert filter_values["databaseEngine"] == "PostgreSQL"
+    assert filter_values["deploymentOption"] == "Multi-AZ"
+    assert filter_values["licenseModel"] == "No license required"
+
+
+def test_rds_skips_pricing_lookup_for_unmapped_engine(
+    aws_context: AwsCollectionContext, clients: dict[str, object]
+) -> None:
+    instance = _rds_instance(engine="oracle-se2")
+    clients["ce"] = MagicMock()
+    clients["ce"].get_cost_and_usage_with_resources.return_value = _empty_cost_explorer_response()
+
+    [result] = CostEnricher().enrich([instance], aws_context)
+
+    assert result.cost is None
+    assert "pricing" not in clients
+
+
+@pytest.mark.parametrize(
+    ("service", "resource_type"),
+    [
+        ("lambda", "function"),
+        ("dynamodb", "table"),
+        ("sqs", "queue"),
+        ("sns", "topic"),
+        ("elb", "load_balancer"),
+    ],
+)
+def test_usage_based_resources_use_cost_explorer_only(
+    aws_context: AwsCollectionContext,
+    clients: dict[str, object],
+    service: str,
+    resource_type: str,
+) -> None:
+    resource = _usage_based_resource(service, resource_type, "res-1")
+    clients["ce"] = MagicMock()
+    clients["ce"].get_cost_and_usage_with_resources.return_value = _cost_explorer_response("0.42")
+
+    [result] = CostEnricher().enrich([resource], aws_context)
+
+    assert result.cost is not None
+    assert result.cost.amount == 0.42
+    assert result.cost.source == "aws-cost-explorer"
+    assert result.cost.metadata["pricing_model"] == "usage-based"
+    assert "pricing" not in clients
+
+
+@pytest.mark.parametrize(
+    ("service", "resource_type"),
+    [
+        ("lambda", "function"),
+        ("dynamodb", "table"),
+        ("sqs", "queue"),
+        ("sns", "topic"),
+        ("elb", "load_balancer"),
+    ],
+)
+def test_usage_based_resources_stay_uncosted_without_cost_explorer_data(
+    aws_context: AwsCollectionContext,
+    clients: dict[str, object],
+    service: str,
+    resource_type: str,
+) -> None:
+    resource = _usage_based_resource(service, resource_type, "res-1")
+    clients["ce"] = MagicMock()
+    clients["ce"].get_cost_and_usage_with_resources.return_value = _empty_cost_explorer_response()
+
+    [result] = CostEnricher().enrich([resource], aws_context)
+
+    assert result.cost is None
+    assert "pricing" not in clients, "usage-based resources never fall back to Price List"
+
+
+def test_iam_role_is_left_untouched(
+    aws_context: AwsCollectionContext, clients: dict[str, object]
+) -> None:
+    role = make_resource(
+        resource_id="role-1",
+        service="iam",
+        resource_type="role",
+        native_id="arn:aws:iam::123456789012:role/role-1",
+    )
+
+    [result] = CostEnricher().enrich([role], aws_context)
+
+    assert result.cost is None
+    assert clients == {}

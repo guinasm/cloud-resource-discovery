@@ -1,8 +1,8 @@
 """The AWS composition root: explicit collector registration (ADR-002).
 
 No filesystem scanning. New collectors are added to `_COLLECTOR_FACTORIES`
-by hand. Registration order is execution order. See TODO.md for the
-remaining Phase 1 collectors (IAM, Lambda, RDS, ELB, DynamoDB, SQS, SNS).
+by hand. Registration order is execution order. All ten Phase 1 collectors
+from docs/ROADMAP.md are registered here.
 """
 
 from __future__ import annotations
@@ -11,13 +11,24 @@ from collections.abc import Callable
 
 from crd.core.contracts.collector import ResourceCollector
 from crd.core.registry import CollectorRegistry
+from crd.providers.aws.collectors.dynamodb import DynamoDbTableCollector
 from crd.providers.aws.collectors.ec2 import Ec2InstanceCollector
+from crd.providers.aws.collectors.elb import LoadBalancerCollector
+from crd.providers.aws.collectors.iam import (
+    IamPolicyCollector,
+    IamRoleCollector,
+    IamUserCollector,
+)
+from crd.providers.aws.collectors.lambda_function import LambdaFunctionCollector
 from crd.providers.aws.collectors.network import (
     SecurityGroupCollector,
     SubnetCollector,
     VpcCollector,
 )
+from crd.providers.aws.collectors.rds import RdsInstanceCollector
 from crd.providers.aws.collectors.s3 import S3BucketCollector
+from crd.providers.aws.collectors.sns import SnsTopicCollector
+from crd.providers.aws.collectors.sqs import SqsQueueCollector
 
 _COLLECTOR_FACTORIES: list[Callable[[], ResourceCollector]] = [
     Ec2InstanceCollector,
@@ -25,6 +36,15 @@ _COLLECTOR_FACTORIES: list[Callable[[], ResourceCollector]] = [
     SubnetCollector,
     SecurityGroupCollector,
     S3BucketCollector,
+    IamRoleCollector,
+    IamUserCollector,
+    IamPolicyCollector,
+    LambdaFunctionCollector,
+    RdsInstanceCollector,
+    LoadBalancerCollector,
+    DynamoDbTableCollector,
+    SqsQueueCollector,
+    SnsTopicCollector,
 ]
 
 

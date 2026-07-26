@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from crd.core.models.resource import Resource
-from crd.providers.aws.collectors._util import ec2_style_tags, provenance
+from crd.providers.aws.collectors._util import key_value_tags, provenance
 from crd.providers.aws.provider import AwsCollectionContext
 
 
@@ -39,7 +39,7 @@ class Ec2InstanceCollector:
     def _normalize(self, instance: dict[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_instances` entry into a `Resource`."""
         instance_id = instance["InstanceId"]
-        tags = ec2_style_tags(instance.get("Tags"))
+        tags = key_value_tags(instance.get("Tags"))
         security_group_ids = [sg["GroupId"] for sg in instance.get("SecurityGroups", [])]
         pricing_model = "spot" if instance.get("InstanceLifecycle") == "spot" else "on-demand"
         return Resource(

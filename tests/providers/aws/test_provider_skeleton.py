@@ -17,13 +17,22 @@ def test_build_aws_collectors_returns_the_registered_phase_1_collectors() -> Non
         "aws.ec2.subnet",
         "aws.ec2.security_group",
         "aws.s3.bucket",
+        "aws.iam.role",
+        "aws.iam.user",
+        "aws.iam.policy",
+        "aws.lambda.function",
+        "aws.rds.instance",
+        "aws.elb.load_balancer",
+        "aws.dynamodb.table",
+        "aws.sqs.queue",
+        "aws.sns.topic",
     }
 
 
 def test_register_aws_collectors_populates_the_registry_with_phase_1_collectors() -> None:
     registry = register_aws_collectors(CollectorRegistry())
 
-    assert len(registry) == 5
+    assert len(registry) == 14
 
 
 def test_provider_build_context_uses_a_mocked_session(mocker: MockerFixture) -> None:
