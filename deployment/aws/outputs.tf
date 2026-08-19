@@ -22,3 +22,18 @@ output "discovery_config_parameter_name" {
   description = "SSM Parameter Store name holding the discovery run configuration."
   value       = aws_ssm_parameter.discovery_config.name
 }
+
+output "transformiq_api_key_secret_arn" {
+  description = "ARN of the Secrets Manager secret to populate with the TransformIQ API key (see deployment/aws/transformiq.tf). Null when transformiq_enabled = false."
+  value       = var.transformiq_enabled ? aws_secretsmanager_secret.transformiq_api_key[0].arn : null
+}
+
+output "control_plane_api_endpoint" {
+  description = "Base URL of the control-plane API (see deployment/aws/control_plane.tf). Null when control_plane_enabled = false."
+  value       = var.control_plane_enabled ? aws_apigatewayv2_stage.control[0].invoke_url : null
+}
+
+output "control_plane_auth_secret_arn" {
+  description = "ARN of the Secrets Manager secret to populate with the control-plane's shared bearer token. Null when control_plane_enabled = false."
+  value       = var.control_plane_enabled ? aws_secretsmanager_secret.control_plane_api_key[0].arn : null
+}

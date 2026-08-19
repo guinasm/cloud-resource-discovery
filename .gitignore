@@ -22,6 +22,8 @@ deployment/**/*.tfstate.*
 deployment/**/*.tfplan
 deployment/**/crash.log
 deployment/**/*.zip
+deployment/**/*.tfvars
+!deployment/**/*.tfvars.example
 
 # Editors / OS
 .vscode/
@@ -32,3 +34,7 @@ Thumbs.db
 # Env
 .env
 .env.*
+
+# Documentation
+/docs/
+todo.md

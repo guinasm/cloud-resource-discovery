@@ -63,3 +63,33 @@ variable "discovery_config" {
   })
   default = {}
 }
+
+variable "transformiq_enabled" {
+  description = <<-EOT
+    Whether to provision the TransformIQ Cloud Collector export: the
+    Secrets Manager secret container, its IAM read grant, and the discovery
+    Lambda's CRD_TRANSFORMIQ_* env vars. Off by default until a TransformIQ
+    Cloud Collector connection exists to issue an API key against - see
+    docs/ADR-004-transformiq-http-exporter.md.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "transformiq_api_url" {
+  description = "Base URL of the TransformIQ Cloud Collector API. Required when transformiq_enabled = true; not itself a secret."
+  type        = string
+  default     = ""
+}
+
+variable "control_plane_enabled" {
+  description = <<-EOT
+    Whether to provision the control-plane API (API Gateway HTTP API + a
+    separate, minimally-privileged Lambda) that lets an external caller
+    such as TransformIQ trigger an on-demand run and read/update the
+    scheduled-discovery cadence at runtime. Off by default - see
+    docs/ADR-005-control-plane-for-transformiq.md.
+  EOT
+  type        = bool
+  default     = false
+}

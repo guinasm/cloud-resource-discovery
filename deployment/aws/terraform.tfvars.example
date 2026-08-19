@@ -1,0 +1,32 @@
+# Copy this file to terraform.tfvars and adjust for your account.
+# terraform.tfvars is gitignored - it's the right place for per-environment
+# values; never commit real values here to source control.
+
+region      = "us-east-1"   # required, no default - pick your primary region
+project     = "crd"
+environment = "prod"        # e.g. dev, staging, prod
+
+log_retention_days     = 30
+lambda_timeout_seconds = 300
+lambda_memory_mb       = 512
+
+# Scheduled discovery. Leave disabled until you've validated an on-demand
+# run end-to-end (see docs/DEPLOYMENT.md).
+schedule_enabled     = false
+schedule_expression  = "rate(1 day)"
+
+discovery_config = {
+  provider   = "aws"
+  collectors = [] # empty = run every registered collector
+}
+
+# TransformIQ Cloud Collector export - optional, off by default.
+# See docs/ADR-004-transformiq-http-exporter.md and docs/DEPLOYMENT.md
+# "Optional: TransformIQ export" before enabling.
+transformiq_enabled = false
+transformiq_api_url = ""
+
+# Control-plane API - lets an external caller (e.g. TransformIQ) trigger an
+# on-demand run and read/update the scheduled-discovery cadence over HTTP.
+# Optional, off by default. See docs/ADR-005-control-plane-for-transformiq.md.
+control_plane_enabled = false

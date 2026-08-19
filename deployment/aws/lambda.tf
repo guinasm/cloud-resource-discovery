@@ -1,12 +1,16 @@
-# Discovery Lambda: packaged from the application source only. Runtime
-# dependencies (pydantic, aws-lambda-powertools) are not vendored here - see
-# `lambda_layers` in variables.tf and TODO.md for the packaging decision.
+# Discovery Lambda, packaged from `build/package` - application source plus
+# vendored runtime dependencies. Run `./build.sh` before `terraform apply`
+# (or after any dependency/source change); `var.lambda_layers` remains
+# available if you'd rather attach a shared dependency layer instead - see
+# TODO.md for that tradeoff.
 
 data "archive_file" "discovery_source" {
   type        = "zip"
-  source_dir  = "${path.module}/../../src"
+  source_dir  = "${path.module}/build/package"
   output_path = "${path.module}/build/discovery_source.zip"
 }
+
+data "aws_caller_identity" "current" {}
 
 resource "aws_cloudwatch_log_group" "discovery" {
   name              = "/aws/lambda/${var.project}-${var.environment}-discovery"
@@ -36,13 +40,21 @@ resource "aws_lambda_function" "discovery" {
   layers      = var.lambda_layers
 
   environment {
-    variables = {
-      CRD_PROVIDER              = "aws"
-      CRD_REGION                = var.region
-      CRD_LOG_LEVEL              = "INFO"
-      POWERTOOLS_SERVICE_NAME    = "${var.project}-discovery"
-      POWERTOOLS_METRICS_NAMESPACE = var.project
-    }
+    variables = merge(
+      {
+        CRD_PROVIDER                 = "aws"
+        CRD_REGION                   = var.region
+        CRD_ACCOUNT                  = data.aws_caller_identity.current.account_id
+        CRD_LOG_LEVEL                = "INFO"
+        POWERTOOLS_SERVICE_NAME      = "${var.project}-discovery"
+        POWERTOOLS_METRICS_NAMESPACE = var.project
+      },
+      # TransformIQ export env vars, only when enabled - see transformiq.tf.
+      var.transformiq_enabled ? {
+        CRD_TRANSFORMIQ_API_URL           = var.transformiq_api_url
+        CRD_TRANSFORMIQ_API_KEY_SECRET_ID = aws_secretsmanager_secret.transformiq_api_key[0].arn
+      } : {}
+    )
   }
 
   depends_on = [aws_cloudwatch_log_group.discovery]

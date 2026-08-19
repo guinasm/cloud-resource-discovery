@@ -18,14 +18,20 @@ from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from crd.core.config import Settings
+from crd.core.contracts.exporter import Exporter
 from crd.core.exporters import InMemoryExporter
 from crd.core.models.run import DiscoveryRequest, RunResult
 from crd.core.pipeline import DiscoveryEngine
 from crd.core.registry import CollectorRegistry
 from crd.core.services.discovery_service import DiscoveryApplicationService
+from crd.integrations.transformiq.client import TransformIQClient
+from crd.integrations.transformiq.config import TransformIQSettings
+from crd.integrations.transformiq.exporter import TransformIQHttpExporter
 from crd.providers.aws.bootstrap import build_aws_collectors, register_aws_collectors
 from crd.providers.aws.enrichers.cost import CostEnricher
 from crd.providers.aws.provider import AwsDiscoveryProvider
+from crd.providers.aws.secrets import get_secret
+from crd.providers.aws.session import build_session
 
 logger = Logger()
 tracer = Tracer()
@@ -34,13 +40,48 @@ metrics = Metrics()
 _SCHEDULED_EVENT_SOURCE = "aws.events"
 
 
+def _build_exporters() -> list[Exporter]:
+    """`InMemoryExporter` always runs; `TransformIQHttpExporter` is added
+    only when `CRD_TRANSFORMIQ_API_URL`/`CRD_TRANSFORMIQ_API_KEY_SECRET_ID`
+    are configured. A missing or unreadable secret disables the TransformIQ
+    export for this invocation rather than failing discovery - see
+    docs/ADR-004-transformiq-http-exporter.md.
+    """
+    exporters: list[Exporter] = [InMemoryExporter()]
+
+    transformiq_settings = TransformIQSettings()
+    api_url, api_key_secret_id = (
+        transformiq_settings.api_url,
+        transformiq_settings.api_key_secret_id,
+    )
+    if not transformiq_settings.enabled or api_url is None or api_key_secret_id is None:
+        logger.info(
+            "transformiq export disabled: "
+            "CRD_TRANSFORMIQ_API_URL or CRD_TRANSFORMIQ_API_KEY_SECRET_ID not set"
+        )
+        return exporters
+
+    try:
+        api_key = get_secret(api_key_secret_id, session=build_session())
+    except Exception as exc:  # noqa: BLE001 - isolate: a secret-read failure must not crash discovery
+        logger.warning("transformiq export disabled: failed to read API key secret", error=str(exc))
+        return exporters
+
+    client = TransformIQClient(
+        base_url=api_url,
+        api_key=api_key,
+        timeout_seconds=transformiq_settings.timeout_seconds,
+        max_retries=transformiq_settings.max_retries,
+    )
+    exporters.append(TransformIQHttpExporter(client, batch_size=transformiq_settings.batch_size))
+    return exporters
+
+
 def _build_service(settings: Settings) -> DiscoveryApplicationService:
     collectors = build_aws_collectors()
     registry = register_aws_collectors(CollectorRegistry(), collectors)
     provider = AwsDiscoveryProvider(collectors)
-    engine = DiscoveryEngine(
-        registry, enrichers=[CostEnricher()], exporters=[InMemoryExporter()]
-    )
+    engine = DiscoveryEngine(registry, enrichers=[CostEnricher()], exporters=_build_exporters())
     return DiscoveryApplicationService(provider, engine)
 
 
