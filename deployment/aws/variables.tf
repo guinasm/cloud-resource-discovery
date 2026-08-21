@@ -82,6 +82,22 @@ variable "transformiq_api_url" {
   default     = ""
 }
 
+variable "spreadsheet_export_enabled" {
+  description = <<-EOT
+    Whether to provision the default XLSX run-snapshot export: the S3
+    bucket, its IAM write grant, and the discovery Lambda's
+    CRD_SPREADSHEET_BUCKET/CRD_SPREADSHEET_PREFIX env vars (see
+    docs/ADR-007-spreadsheet-export-default.md). Default `true` preserves
+    today's always-on behavior; set `false` for a client that only wants
+    the TransformIQ API export (`var.transformiq_enabled`), or that can't
+    take a new S3 write permission at all. Mirrors how `transformiq_enabled`
+    already gates the API side - same convention, applied to the other
+    output mechanism.
+  EOT
+  type        = bool
+  default     = true
+}
+
 variable "spreadsheet_export_bucket_name" {
   description = <<-EOT
     S3 bucket name for the default XLSX run-snapshot export (see

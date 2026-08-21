@@ -24,13 +24,13 @@ output "discovery_config_parameter_name" {
 }
 
 output "spreadsheet_export_bucket_name" {
-  description = "S3 bucket name for the default XLSX run-snapshot export (see deployment/aws/spreadsheet_export.tf)."
-  value       = aws_s3_bucket.spreadsheet_export.bucket
+  description = "S3 bucket name for the default XLSX run-snapshot export (see deployment/aws/spreadsheet_export.tf). Null when spreadsheet_export_enabled = false."
+  value       = var.spreadsheet_export_enabled ? aws_s3_bucket.spreadsheet_export[0].bucket : null
 }
 
 output "spreadsheet_export_bucket_arn" {
-  description = "ARN of the S3 bucket for the default XLSX run-snapshot export."
-  value       = aws_s3_bucket.spreadsheet_export.arn
+  description = "ARN of the S3 bucket for the default XLSX run-snapshot export. Null when spreadsheet_export_enabled = false."
+  value       = var.spreadsheet_export_enabled ? aws_s3_bucket.spreadsheet_export[0].arn : null
 }
 
 output "transformiq_api_key_secret_arn" {

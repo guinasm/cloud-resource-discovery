@@ -78,15 +78,22 @@ Known limitations, not silently papered over:
 XLSX workbook (`Run` key/value header, `Resources` one row per resource) for every completed
 `RunResult`, exactly per `docs/TRANSFORMIQ-SPREADSHEET-CONTRACT.md`. `src/crd/providers/aws/spreadsheet_exporter.py`
 (`S3SpreadsheetExporter`) uploads it to S3 (`deployment/aws/spreadsheet_export.tf`), wired into
-`runtime_hosts/aws_lambda/handler.py`'s `_build_service()` unconditionally, alongside
-`InMemoryExporter` and the optional `TransformIQHttpExporter`. See
-`docs/ADR-007-spreadsheet-export-default.md` for the full design.
+`runtime_hosts/aws_lambda/handler.py`'s `_build_service()` alongside `InMemoryExporter` and the
+optional `TransformIQHttpExporter`. See `docs/ADR-007-spreadsheet-export-default.md` for the full
+design.
 
-Unlike TransformIQ/control-plane, this is **not** gated by an `_enabled` flag: it is CRD's only
-default durable output today, so `S3SpreadsheetSettings()` requires `CRD_SPREADSHEET_BUCKET` and
-fails loud at Lambda cold start if it's unset - a deliberate divergence from every other
-integration's "missing config degrades gracefully" pattern, since silently producing nothing
-durable at a passively-deployed client site could go unnoticed for weeks.
+On by default (`var.spreadsheet_export_enabled = true` in `deployment/aws/spreadsheet_export.tf`,
+mirroring how `transformiq_enabled` already gates the API side), so `S3SpreadsheetSettings()`
+still requires `CRD_SPREADSHEET_BUCKET` and fails loud at Lambda cold start if it's unset in that
+default case - a deliberate divergence from every other integration's "missing config degrades
+gracefully" pattern, since silently producing nothing durable at a passively-deployed client site
+could go unnoticed for weeks. Setting `spreadsheet_export_enabled = false` is a clean, deliberate
+per-client opt-out (`CRD_SPREADSHEET_ENABLED=false`, no bucket required, no `S3SpreadsheetExporter`
+constructed) for a client that only wants the TransformIQ API export, or that can't take the one
+new `s3:PutObject` write permission at all - see ADR-007's addendum and
+`docs/DEPLOYMENT.md` "Choosing an output mechanism" for the three supported deployment shapes
+(spreadsheet only / API only / both), plus the now-possible-but-valid fourth (neither, no durable
+output at all).
 
 Known limitations, not silently papered over:
 

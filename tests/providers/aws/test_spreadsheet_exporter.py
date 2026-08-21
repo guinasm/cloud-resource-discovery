@@ -31,9 +31,32 @@ def test_settings_reads_bucket_and_defaults_from_env(monkeypatch: pytest.MonkeyP
 
     settings = S3SpreadsheetSettings()
 
+    assert settings.enabled is True
     assert settings.bucket == "my-bucket"
     assert settings.prefix == "discovery-runs"
     assert settings.write_latest is True
+
+
+def test_settings_disabled_does_not_require_bucket(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CRD_SPREADSHEET_ENABLED", "false")
+    monkeypatch.delenv("CRD_SPREADSHEET_BUCKET", raising=False)
+
+    settings = S3SpreadsheetSettings()  # must not raise
+
+    assert settings.enabled is False
+    assert settings.bucket is None
+
+
+def test_settings_enabled_default_still_raises_when_bucket_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Locks in the preserved fail-loud guarantee: `enabled` defaults `True`,
+    # matching today's behavior, so an unset bucket still raises.
+    monkeypatch.delenv("CRD_SPREADSHEET_ENABLED", raising=False)
+    monkeypatch.delenv("CRD_SPREADSHEET_BUCKET", raising=False)
+
+    with pytest.raises(ValidationError):
+        S3SpreadsheetSettings()
 
 
 def test_export_writes_the_run_object_and_the_latest_object(mocker: MockerFixture) -> None:

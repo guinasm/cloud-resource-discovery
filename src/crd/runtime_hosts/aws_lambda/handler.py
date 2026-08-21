@@ -42,7 +42,17 @@ _SCHEDULED_EVENT_SOURCE = "aws.events"
 
 
 def _build_exporters() -> list[Exporter]:
-    """`InMemoryExporter` and `S3SpreadsheetExporter` always run;
+    """`InMemoryExporter` always runs. `S3SpreadsheetExporter` and
+    `TransformIQHttpExporter` are each independently deploy-time opt-in/out,
+    giving three possible durable-output shapes: spreadsheet only, API only,
+    or both - see docs/ADR-007-spreadsheet-export-default.md's Consequences
+    addendum and docs/ADR-004-transformiq-http-exporter.md. A fourth shape
+    is also possible and valid, not an oversight: both disabled, leaving
+    `InMemoryExporter` as the only exporter and no durable output at all -
+    a deliberate deploy-time choice (`spreadsheet_export_enabled = false`
+    and `transformiq_enabled` left unset), not a state this function
+    guards against.
+
     `TransformIQHttpExporter` is added only when
     `CRD_TRANSFORMIQ_API_URL`/`CRD_TRANSFORMIQ_API_KEY_SECRET_ID` are
     configured. A missing or unreadable secret disables the TransformIQ
@@ -50,22 +60,26 @@ def _build_exporters() -> list[Exporter]:
     docs/ADR-004-transformiq-http-exporter.md.
 
     `S3SpreadsheetSettings()` is constructed unconditionally, not wrapped in
-    a try/except: `CRD_SPREADSHEET_BUCKET` is required, and letting a
-    missing value fail loud here (Lambda cold start) is deliberate - this
-    is CRD's only default durable output, so silently producing nothing
-    durable at a passively-deployed client site could go unnoticed for
-    weeks. See docs/ADR-007-spreadsheet-export-default.md.
+    a try/except: when `enabled` is true (the default), `CRD_SPREADSHEET_BUCKET`
+    is required, and letting a missing value fail loud here (Lambda cold
+    start) is deliberate - silently producing nothing durable at a
+    passively-deployed client site that still expects the spreadsheet
+    export could go unnoticed for weeks. When `enabled` is false (an
+    explicit per-client opt-out, `var.spreadsheet_export_enabled = false`),
+    the bucket requirement is skipped and no `S3SpreadsheetExporter` is
+    appended. See docs/ADR-007-spreadsheet-export-default.md.
     """
-    exporters: list[Exporter] = [
-        InMemoryExporter(),
-        # `bucket` has no default (fail-loud by design, see docstring above)
-        # but is supplied by pydantic-settings from CRD_SPREADSHEET_BUCKET at
-        # runtime - mypy can't see that without the pydantic plugin.
-        S3SpreadsheetExporter(
-            S3SpreadsheetSettings(),  # type: ignore[call-arg]
-            session=build_session(),
-        ),
-    ]
+    exporters: list[Exporter] = [InMemoryExporter()]
+
+    # `bucket` defaults to `None` (mypy sees this as a fully optional
+    # construction); the fail-loud check when `enabled=True` and `bucket`
+    # is unset happens inside `S3SpreadsheetSettings`'s `model_validator`,
+    # not at this call site - see this function's docstring above.
+    spreadsheet_settings = S3SpreadsheetSettings()
+    if spreadsheet_settings.enabled:
+        exporters.append(S3SpreadsheetExporter(spreadsheet_settings, session=build_session()))
+    else:
+        logger.info("spreadsheet export disabled: CRD_SPREADSHEET_ENABLED is false")
 
     transformiq_settings = TransformIQSettings()
     api_url, api_key_secret_id = (

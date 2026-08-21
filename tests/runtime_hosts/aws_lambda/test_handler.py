@@ -73,3 +73,36 @@ def test_build_exporters_raises_when_spreadsheet_bucket_is_unset(
 
     with pytest.raises(ValidationError):
         handler._build_exporters()
+
+
+def test_build_exporters_omits_spreadsheet_exporter_when_disabled(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    monkeypatch.setenv("CRD_SPREADSHEET_ENABLED", "false")
+    monkeypatch.delenv("CRD_SPREADSHEET_BUCKET", raising=False)
+    monkeypatch.delenv("CRD_TRANSFORMIQ_API_URL", raising=False)
+    monkeypatch.delenv("CRD_TRANSFORMIQ_API_KEY_SECRET_ID", raising=False)
+    mocker.patch("crd.runtime_hosts.aws_lambda.handler.build_session")
+
+    exporters = handler._build_exporters()
+
+    assert len(exporters) == 1
+    assert isinstance(exporters[0], InMemoryExporter)
+    assert not any(isinstance(exporter, S3SpreadsheetExporter) for exporter in exporters)
+
+
+def test_build_exporters_returns_only_in_memory_when_spreadsheet_and_transformiq_are_both_disabled(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    # The new, previously impossible "neither configured" state - now
+    # possible and valid, not silently allowed. Must not raise.
+    monkeypatch.setenv("CRD_SPREADSHEET_ENABLED", "false")
+    monkeypatch.delenv("CRD_SPREADSHEET_BUCKET", raising=False)
+    monkeypatch.delenv("CRD_TRANSFORMIQ_API_URL", raising=False)
+    monkeypatch.delenv("CRD_TRANSFORMIQ_API_KEY_SECRET_ID", raising=False)
+    mocker.patch("crd.runtime_hosts.aws_lambda.handler.build_session")
+
+    exporters = handler._build_exporters()
+
+    assert len(exporters) == 1
+    assert isinstance(exporters[0], InMemoryExporter)

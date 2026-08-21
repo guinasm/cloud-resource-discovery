@@ -48,13 +48,18 @@ resource "aws_lambda_function" "discovery" {
         CRD_LOG_LEVEL                = "INFO"
         POWERTOOLS_SERVICE_NAME      = "${var.project}-discovery"
         POWERTOOLS_METRICS_NAMESPACE = var.project
-        # Default, always-on XLSX snapshot export - see
-        # docs/ADR-007-spreadsheet-export-default.md. Unconditional, unlike
-        # the TransformIQ block below: this is CRD's only default durable
-        # output.
-        CRD_SPREADSHEET_BUCKET = aws_s3_bucket.spreadsheet_export.bucket
-        CRD_SPREADSHEET_PREFIX = var.spreadsheet_export_object_prefix
+        # Explicit signal to the Python side, unconditional even when the
+        # export itself is disabled - see docs/ADR-007-spreadsheet-export-default.md
+        # addendum. The bucket/prefix env vars below are conditional, unlike
+        # this one.
+        CRD_SPREADSHEET_ENABLED = var.spreadsheet_export_enabled
       },
+      # Default XLSX snapshot export env vars, only when enabled - see
+      # spreadsheet_export.tf.
+      var.spreadsheet_export_enabled ? {
+        CRD_SPREADSHEET_BUCKET = aws_s3_bucket.spreadsheet_export[0].bucket
+        CRD_SPREADSHEET_PREFIX = var.spreadsheet_export_object_prefix
+      } : {},
       # TransformIQ export env vars, only when enabled - see transformiq.tf.
       var.transformiq_enabled ? {
         CRD_TRANSFORMIQ_API_URL           = var.transformiq_api_url
