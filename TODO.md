@@ -5,7 +5,7 @@
 - **Lambda dependency packaging.** Resolved for first-deploy purposes: `deployment/aws/build.sh` vendors `pydantic`, `pydantic-settings`, and `aws-lambda-powertools` into `build/package` (cross-platform, via `pip install --platform manylinux2014_x86_64 --only-binary=:all:`, so it works from a Windows/macOS dev machine), and `lambda.tf` zips that directory. `boto3` ships with the runtime and isn't vendored. `terraform apply` does **not** run `build.sh` automatically - that was deliberate: a `null_resource`/`local-exec` auto-build was considered, but it requires `bash` on the machine running Terraform and can't be verified without a real deploy, so a visible, debuggable manual step won out for a first test. `var.lambda_layers` (e.g. the public AWS Powertools layer) remains available as an alternative if vendoring becomes unwieldy later.
 - **Terraform remote state.** Neither `deployment/aws` nor `deployment/azure` has a backend configured; state is local for both. Add an `S3` + `DynamoDB` (or `S3` native locking) backend for AWS and an `azurerm` backend (Storage Account + container) for Azure **before** a real `apply` ever runs anywhere - CI's `plan.yml` (see `docs/CI-CD-SETUP.md`) is fine without one only because nothing has been applied yet, so "create everything" is currently the accurate diff.
 - **API adapter boundary - partially resolved.** The prompt deferred public API endpoints until an actual caller needed one; TransformIQ now does (ADR-005), so a first API Gateway adapter exists (`deployment/aws/control_plane.tf`, off by default). It covers control operations only (trigger a run, manage the schedule) - reading the discovered inventory itself over HTTP is still not built; that would be a separate route reusing `DiscoveryApplicationService`/`InMemoryExporter`'s data, not part of this delivery.
-- **S3 snapshot exporter.** `InMemoryExporter` is the only exporter today besides TransformIQ's. An AWS `S3Exporter` (writing `RunResult` snapshots) belongs in `providers/aws/` once Phase 1 collectors produce something worth snapshotting - this is also what a future "read the inventory" API route would read from instead of nothing persisting today.
+- **S3 snapshot exporter - implemented.** `providers/aws/spreadsheet_exporter.py::S3SpreadsheetExporter` writes a default, always-on XLSX snapshot of every completed `RunResult` to S3 - see the "Spreadsheet export" section below and `docs/ADR-007-spreadsheet-export-default.md`. This is also what a future "read the inventory" API route could read from instead of nothing persisting today.
 - **DynamoDB / SQS.** Still deferred per ADR-001. Revisit only if snapshot querying or async fan-out become real requirements (Phase 2).
 - **Scheduled discovery is still disabled by default** (`var.schedule_enabled = false` in `deployment/aws/eventbridge.tf`) even though collectors now exist. Flip it once a real deployment has been validated end-to-end - or, once `control_plane_enabled = true`, toggle it live via `PUT /schedule` instead of a redeploy.
 
@@ -62,7 +62,7 @@ Known limitations, not silently papered over:
 
 `src/crd/runtime_hosts/aws_api/handler.py` + `src/crd/providers/aws/control.py` give an external caller (TransformIQ) an HTTP entry point: `POST /runs` to trigger an on-demand discovery run, `GET`/`PUT /schedule` to read or change the scheduled-discovery cadence at runtime. Fronted by a dedicated API Gateway HTTP API and a **separate** Lambda from discovery (`deployment/aws/control_plane.tf`), with its own minimally-scoped IAM role - it never gets the discovery Lambda's broad read-only permissions. See `docs/ADR-005-control-plane-for-transformiq.md` for the full design.
 
-Off by default: `var.control_plane_enabled = false`. Auth is a shared bearer token (Secrets Manager container provisioned by Terraform, value set out-of-band, same pattern as the TransformIQ API key). `events:PutRule` (used by `PUT /schedule`) is this project's only AWS write permission anywhere - every other IAM statement in the whole deployment is read-only.
+Off by default: `var.control_plane_enabled = false`. Auth is a shared bearer token (Secrets Manager container provisioned by Terraform, value set out-of-band, same pattern as the TransformIQ API key). `events:PutRule` (used by `PUT /schedule`) is this control-plane role's only AWS write permission - no longer the project's only write permission anywhere, since the discovery Lambda's own role now also gets one (a scoped `s3:PutObject` for the default spreadsheet export, see the "Spreadsheet export" section below and `docs/ADR-007-spreadsheet-export-default.md`). Every other IAM statement in the whole deployment remains read-only.
 
 Known limitations, not silently papered over:
 
@@ -71,6 +71,48 @@ Known limitations, not silently papered over:
 - **No status/history route.** There's no `GET /runs/{run_id}` to poll - nothing stores run state to answer it from yet (ties into the S3 snapshot exporter gap above).
 - **`PUT /schedule` accepts any EventBridge-syntactically-valid expression without CRD-side sanity limits** (e.g. nothing stops an absurdly tight cadence like `rate(1 minute)`). EventBridge itself is the only guardrail today.
 - **Both control-plane Lambdas share one deployment package** (`build.sh`'s output, different `handler` entrypoints) - simple today, but means every control-plane deploy also redeploys the exact same code the discovery Lambda runs, and vice versa. Not an issue while both are small; revisit if they diverge enough to want independent release cadence.
+
+## Spreadsheet export (implemented, CRD side of ADR-007)
+
+`src/crd/integrations/transformiq/spreadsheet.py` (`build_workbook_bytes`) builds a two-sheet
+XLSX workbook (`Run` key/value header, `Resources` one row per resource) for every completed
+`RunResult`, exactly per `docs/TRANSFORMIQ-SPREADSHEET-CONTRACT.md`. `src/crd/providers/aws/spreadsheet_exporter.py`
+(`S3SpreadsheetExporter`) uploads it to S3 (`deployment/aws/spreadsheet_export.tf`), wired into
+`runtime_hosts/aws_lambda/handler.py`'s `_build_service()` unconditionally, alongside
+`InMemoryExporter` and the optional `TransformIQHttpExporter`. See
+`docs/ADR-007-spreadsheet-export-default.md` for the full design.
+
+Unlike TransformIQ/control-plane, this is **not** gated by an `_enabled` flag: it is CRD's only
+default durable output today, so `S3SpreadsheetSettings()` requires `CRD_SPREADSHEET_BUCKET` and
+fails loud at Lambda cold start if it's unset - a deliberate divergence from every other
+integration's "missing config degrades gracefully" pattern, since silently producing nothing
+durable at a passively-deployed client site could go unnoticed for weeks.
+
+Known limitations, not silently papered over:
+
+- **Azure side is designed, not implemented.** `providers/azure/spreadsheet_exporter.py`
+  (`BlobSpreadsheetExporter`/`BlobSpreadsheetSettings`) is specified in the ADR but not built this
+  pass - needs a new `azure-storage-blob` dependency, a storage container in
+  `deployment/azure/function_app.tf`, and unconditional wiring in
+  `azure_functions/function_app.py::_build_exporters()`. `deployment/azure/build.sh`/
+  `requirements.txt` are deliberately untouched until that follow-up starts.
+- **No session/client caching across invocations.** `S3SpreadsheetExporter` builds its S3 client
+  fresh (via `build_session()`) on every Lambda invocation, same tradeoff `TransformIQHttpExporter`
+  already accepts for its Secrets Manager reads.
+- **`spreadsheet_export_retention_days` (default 90) is a judgment call, not a validated
+  requirement.** No client feedback has confirmed 90 days is the right default lifecycle window.
+- **Normal-mode `openpyxl` memory footprint is untested against a very large inventory.**
+  `write_only=True` mode was considered and rejected (it applies to the whole `Workbook`, not
+  per-sheet, so it can't mix with the `Run` sheet's normal-mode key/value writes) - revisit only if
+  a real account's `Resources` sheet grows large enough to matter (see
+  `docs/TRANSFORMIQ-SPREADSHEET-CONTRACT.md` §6's same open item, from TransformIQ's side).
+- **`account`/`regions` on the `Run` sheet are inferred from resources**, not carried from the
+  originating `DiscoveryRequest` - identical, deliberate limitation to `TransformIQHttpExporter`'s
+  `begin` payload (see its TODO.md section above); both now share the same `infer_account`/
+  `infer_regions` helpers (`integrations/transformiq/_util.py`).
+- **`cost_json` reconciliation against the uploaded cost-report channel is undecided** - same open
+  item ADR-004 already flags for the API channel, applies identically here since it's the same
+  `Resource.cost` field.
 
 ## Phase 1 — AWS collectors (complete)
 

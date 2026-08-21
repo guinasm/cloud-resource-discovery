@@ -20,6 +20,16 @@ discovery_config = {
   collectors = [] # empty = run every registered collector
 }
 
+# Default, always-on XLSX run-snapshot export to S3 - not gated by an
+# _enabled flag, unlike TransformIQ/control-plane below. See
+# docs/ADR-007-spreadsheet-export-default.md. All three have sensible
+# defaults; only spreadsheet_export_bucket_name is worth overriding, and
+# only if you want a specific bucket name rather than the auto-generated
+# "${project}-${environment}-discovery-exports-${account_id}".
+spreadsheet_export_bucket_name    = null
+spreadsheet_export_object_prefix  = "discovery-runs"
+spreadsheet_export_retention_days = 90
+
 # TransformIQ Cloud Collector export - optional, off by default.
 # See docs/ADR-004-transformiq-http-exporter.md and docs/DEPLOYMENT.md
 # "Optional: TransformIQ export" before enabling.

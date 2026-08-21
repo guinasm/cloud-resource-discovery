@@ -32,6 +32,7 @@ from crd.providers.aws.enrichers.cost import CostEnricher
 from crd.providers.aws.provider import AwsDiscoveryProvider
 from crd.providers.aws.secrets import get_secret
 from crd.providers.aws.session import build_session
+from crd.providers.aws.spreadsheet_exporter import S3SpreadsheetExporter, S3SpreadsheetSettings
 
 logger = Logger()
 tracer = Tracer()
@@ -41,13 +42,30 @@ _SCHEDULED_EVENT_SOURCE = "aws.events"
 
 
 def _build_exporters() -> list[Exporter]:
-    """`InMemoryExporter` always runs; `TransformIQHttpExporter` is added
-    only when `CRD_TRANSFORMIQ_API_URL`/`CRD_TRANSFORMIQ_API_KEY_SECRET_ID`
-    are configured. A missing or unreadable secret disables the TransformIQ
+    """`InMemoryExporter` and `S3SpreadsheetExporter` always run;
+    `TransformIQHttpExporter` is added only when
+    `CRD_TRANSFORMIQ_API_URL`/`CRD_TRANSFORMIQ_API_KEY_SECRET_ID` are
+    configured. A missing or unreadable secret disables the TransformIQ
     export for this invocation rather than failing discovery - see
     docs/ADR-004-transformiq-http-exporter.md.
+
+    `S3SpreadsheetSettings()` is constructed unconditionally, not wrapped in
+    a try/except: `CRD_SPREADSHEET_BUCKET` is required, and letting a
+    missing value fail loud here (Lambda cold start) is deliberate - this
+    is CRD's only default durable output, so silently producing nothing
+    durable at a passively-deployed client site could go unnoticed for
+    weeks. See docs/ADR-007-spreadsheet-export-default.md.
     """
-    exporters: list[Exporter] = [InMemoryExporter()]
+    exporters: list[Exporter] = [
+        InMemoryExporter(),
+        # `bucket` has no default (fail-loud by design, see docstring above)
+        # but is supplied by pydantic-settings from CRD_SPREADSHEET_BUCKET at
+        # runtime - mypy can't see that without the pydantic plugin.
+        S3SpreadsheetExporter(
+            S3SpreadsheetSettings(),  # type: ignore[call-arg]
+            session=build_session(),
+        ),
+    ]
 
     transformiq_settings = TransformIQSettings()
     api_url, api_key_secret_id = (

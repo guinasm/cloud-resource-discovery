@@ -82,6 +82,41 @@ variable "transformiq_api_url" {
   default     = ""
 }
 
+variable "spreadsheet_export_bucket_name" {
+  description = <<-EOT
+    S3 bucket name for the default XLSX run-snapshot export (see
+    docs/ADR-007-spreadsheet-export-default.md). Default `null` auto-names it
+    "$${project}-$${environment}-discovery-exports-$${account_id}" - the
+    account ID is folded in because S3 bucket names are globally unique and
+    multiple independent client deployments will likely share the same
+    project/environment defaults otherwise.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "spreadsheet_export_object_prefix" {
+  description = <<-EOT
+    Object key prefix for run-snapshot exports, e.g.
+    "<prefix>/2026/08/21/<run_id>.xlsx". Feeds both the Lambda's
+    CRD_SPREADSHEET_PREFIX env var and the IAM policy's Resource glob so the
+    two cannot drift apart.
+  EOT
+  type        = string
+  default     = "discovery-runs"
+}
+
+variable "spreadsheet_export_retention_days" {
+  description = <<-EOT
+    Lifecycle expiration for objects under spreadsheet_export_object_prefix,
+    in days. `0` disables the lifecycle rule (keep every snapshot
+    indefinitely). Default of 90 is a judgment call, not a validated
+    requirement - see TODO.md.
+  EOT
+  type        = number
+  default     = 90
+}
+
 variable "control_plane_enabled" {
   description = <<-EOT
     Whether to provision the control-plane API (API Gateway HTTP API + a

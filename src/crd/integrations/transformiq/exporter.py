@@ -19,6 +19,7 @@ from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools.metrics import MetricUnit
 
 from crd.core.models.run import RunResult
+from crd.integrations.transformiq._util import infer_account, infer_regions
 from crd.integrations.transformiq.client import TransformIQClient
 
 logger = Logger()
@@ -70,8 +71,8 @@ class TransformIQHttpExporter:
         return {
             "run_id": dumped["run_id"],
             "provider": dumped["provider"],
-            "account": _infer_account(resources),
-            "regions": _infer_regions(resources),
+            "account": infer_account(resources),
+            "regions": infer_regions(resources),
             "collectors": [outcome["collector"] for outcome in dumped["outcomes"]],
             "started_at": dumped["started_at"],
         }
@@ -79,22 +80,6 @@ class TransformIQHttpExporter:
     @staticmethod
     def _finalize_payload(dumped: dict[str, Any]) -> dict[str, Any]:
         return {"completed_at": dumped["completed_at"], "outcomes": dumped["outcomes"]}
-
-
-def _infer_account(resources: list[dict[str, Any]]) -> str | None:
-    """`RunResult` carries no top-level account/region scope (it's the
-    outcome of a run, not the `DiscoveryRequest` that started it) - read the
-    account back off the collected evidence instead of widening the
-    `Exporter` contract for one caller."""
-    for resource in resources:
-        account = resource.get("account")
-        if account:
-            return str(account)
-    return None
-
-
-def _infer_regions(resources: list[dict[str, Any]]) -> list[str]:
-    return sorted({resource["region"] for resource in resources if resource.get("region")})
 
 
 def _batched(resources: list[dict[str, Any]], size: int) -> Iterator[list[dict[str, Any]]]:

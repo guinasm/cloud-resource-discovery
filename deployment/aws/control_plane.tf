@@ -4,8 +4,12 @@
 # the only one reachable from the public internet, so it deliberately gets
 # none of the discovery Lambda's broad read-only AWS permissions - only
 # what it needs to invoke that one function and manage one EventBridge
-# rule. `events:PutRule` below is the project's only write permission
-# anywhere; every other IAM statement in this deployment is read-only.
+# rule. `events:PutRule` below is this control-plane role's only write
+# permission - it is no longer the project's only write permission anywhere:
+# the discovery Lambda's own role also gets one, scoped `s3:PutObject`, for
+# the default spreadsheet export (spreadsheet_export.tf,
+# docs/ADR-007-spreadsheet-export-default.md). Every other IAM statement in
+# this deployment remains read-only.
 
 resource "aws_secretsmanager_secret" "control_plane_api_key" {
   count       = var.control_plane_enabled ? 1 : 0
@@ -104,7 +108,9 @@ resource "aws_iam_role_policy" "control_manage_schedule" {
     Statement = [
       {
         # GET/PUT /schedule, scoped to the one scheduled-discovery rule.
-        # events:PutRule is this project's only write permission anywhere.
+        # events:PutRule is this control-plane role's only write permission
+        # (the discovery role's own, separate write permission is
+        # spreadsheet_export.tf's scoped s3:PutObject).
         Sid      = "ManageScheduledDiscoveryRule"
         Effect   = "Allow"
         Action   = ["events:DescribeRule", "events:PutRule"]

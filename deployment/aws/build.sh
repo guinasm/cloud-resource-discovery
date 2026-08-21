@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Stages the Lambda deployment package: application source + vendored
-# runtime dependencies (pydantic, pydantic-settings, aws-lambda-powertools).
-# boto3 ships with the Lambda runtime already and is not vendored.
+# runtime dependencies (pydantic, pydantic-settings, aws-lambda-powertools,
+# openpyxl). boto3 ships with the Lambda runtime already and is not vendored.
+# openpyxl is a pure-Python package with a universal wheel (py2.py3-none-any)
+# - it has no compiled extensions, so vendoring it carries none of the
+# --platform/manylinux implications the other, potentially-compiled
+# dependencies below need to worry about.
 #
 # Run this before `terraform apply` (or after any dependency/source change).
 # `terraform apply` does NOT run this automatically - see TODO.md for why
@@ -25,7 +29,7 @@ pip install \
   --implementation cp \
   --only-binary=:all: \
   --target "$BUILD_DIR" \
-  "pydantic>=2.7" "pydantic-settings>=2.3" "aws-lambda-powertools>=2.40"
+  "pydantic>=2.7" "pydantic-settings>=2.3" "aws-lambda-powertools>=2.40" "openpyxl>=3.1"
 
 cp -r "$REPO_ROOT/src/crd" "$BUILD_DIR/crd"
 

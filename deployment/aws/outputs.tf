@@ -23,6 +23,16 @@ output "discovery_config_parameter_name" {
   value       = aws_ssm_parameter.discovery_config.name
 }
 
+output "spreadsheet_export_bucket_name" {
+  description = "S3 bucket name for the default XLSX run-snapshot export (see deployment/aws/spreadsheet_export.tf)."
+  value       = aws_s3_bucket.spreadsheet_export.bucket
+}
+
+output "spreadsheet_export_bucket_arn" {
+  description = "ARN of the S3 bucket for the default XLSX run-snapshot export."
+  value       = aws_s3_bucket.spreadsheet_export.arn
+}
+
 output "transformiq_api_key_secret_arn" {
   description = "ARN of the Secrets Manager secret to populate with the TransformIQ API key (see deployment/aws/transformiq.tf). Null when transformiq_enabled = false."
   value       = var.transformiq_enabled ? aws_secretsmanager_secret.transformiq_api_key[0].arn : null

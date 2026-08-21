@@ -12,6 +12,10 @@ license = { text = "Apache-2.0" }
 dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
+    # Builds the default XLSX run snapshot (core/exporters/spreadsheet.py) -
+    # a base dependency, not a provider extra, since the builder itself is
+    # cloud-agnostic; see docs/ADR-007-spreadsheet-export-default.md.
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -73,6 +77,10 @@ explicit_package_bases = true
 
 [[tool.mypy.overrides]]
 module = "aws_lambda_powertools.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "openpyxl.*"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
