@@ -3,11 +3,22 @@
 ## Foundation follow-ups (open decisions, not silently resolved)
 
 - **Lambda dependency packaging.** Resolved for first-deploy purposes: `deployment/aws/build.sh` vendors `pydantic`, `pydantic-settings`, and `aws-lambda-powertools` into `build/package` (cross-platform, via `pip install --platform manylinux2014_x86_64 --only-binary=:all:`, so it works from a Windows/macOS dev machine), and `lambda.tf` zips that directory. `boto3` ships with the runtime and isn't vendored. `terraform apply` does **not** run `build.sh` automatically - that was deliberate: a `null_resource`/`local-exec` auto-build was considered, but it requires `bash` on the machine running Terraform and can't be verified without a real deploy, so a visible, debuggable manual step won out for a first test. `var.lambda_layers` (e.g. the public AWS Powertools layer) remains available as an alternative if vendoring becomes unwieldy later.
-- **Terraform remote state.** `deployment/aws` currently has no backend configuration; state is local. Add an `S3` + `DynamoDB` (or `S3` native locking) backend before any shared/team usage.
+- **Terraform remote state.** Neither `deployment/aws` nor `deployment/azure` has a backend configured; state is local for both. Add an `S3` + `DynamoDB` (or `S3` native locking) backend for AWS and an `azurerm` backend (Storage Account + container) for Azure **before** a real `apply` ever runs anywhere - CI's `plan.yml` (see `docs/CI-CD-SETUP.md`) is fine without one only because nothing has been applied yet, so "create everything" is currently the accurate diff.
 - **API adapter boundary - partially resolved.** The prompt deferred public API endpoints until an actual caller needed one; TransformIQ now does (ADR-005), so a first API Gateway adapter exists (`deployment/aws/control_plane.tf`, off by default). It covers control operations only (trigger a run, manage the schedule) - reading the discovered inventory itself over HTTP is still not built; that would be a separate route reusing `DiscoveryApplicationService`/`InMemoryExporter`'s data, not part of this delivery.
 - **S3 snapshot exporter.** `InMemoryExporter` is the only exporter today besides TransformIQ's. An AWS `S3Exporter` (writing `RunResult` snapshots) belongs in `providers/aws/` once Phase 1 collectors produce something worth snapshotting - this is also what a future "read the inventory" API route would read from instead of nothing persisting today.
 - **DynamoDB / SQS.** Still deferred per ADR-001. Revisit only if snapshot querying or async fan-out become real requirements (Phase 2).
 - **Scheduled discovery is still disabled by default** (`var.schedule_enabled = false` in `deployment/aws/eventbridge.tf`) even though collectors now exist. Flip it once a real deployment has been validated end-to-end - or, once `control_plane_enabled = true`, toggle it live via `PUT /schedule` instead of a redeploy.
+
+## CI/CD (plan-only; apply deliberately not built yet)
+
+`.github/workflows/ci.yml`'s `deployment-check` job matrixes `build.sh` + `terraform fmt`/`validate` + a Checkov static security scan across both clouds without any cloud credential - see that workflow's header for why a real `terraform plan` isn't possible there. `.github/workflows/plan.yml` adds a real, credentialed `plan` (posted as a PR comment) for whichever cloud(s) have their OIDC setup done, per `docs/CI-CD-SETUP.md`. Both AWS's and Azure's plan credentials are read-only by construction (`ReadOnlyAccess` / `Reader`), not merely by the workflow not calling `apply` - a defense-in-depth choice, not an assumption of good behavior.
+
+Known limitations, not silently papered over:
+
+- **Checkov runs `soft_fail: true`.** First pass: findings are reported, nothing is triaged yet, so it doesn't block merges. Tighten to `soft_fail: false` once an initial pass has been reviewed for false positives (e.g. an intentionally wildcard-scoped `Describe`/`List` action, which is expected per `deployment/*/iam.tf`'s comments, not a misconfiguration).
+- **No `apply` anywhere in CI.** Deliberate, per this conversation's explicit scope - `docs/CI-CD-SETUP.md`'s closing section spells out what enabling it later needs (different, more privileged credentials; remote state for both clouds first; a GitHub Environment with required reviewers as the natural approval gate).
+- **`plan.yml` only triggers on `pull_request`.** It won't re-plan after a merge to `main` on its own. Azure's federated credential is scoped to the exact subject `repo:.../...:pull_request`; extending to `push` on `main` needs a second federated credential (documented in `docs/CI-CD-SETUP.md`) since Azure, unlike AWS's `StringLike` trust condition, has no wildcard subject matching.
+- **Plan-role permission scope was a pragmatic call, not a verified-narrow one.** Unlike the runtime IAM/RBAC roles (built action-by-action against the collector code), "everything `terraform plan` needs to read" wasn't independently re-derived here - the managed `ReadOnlyAccess`/`Reader` roles are trusted as a correct, broad, and safe upper bound instead.
 
 ## Cost model (implemented ahead of Phase 4, by explicit request)
 
@@ -77,3 +88,30 @@ All ten collectors from `docs/ROADMAP.md` Phase 1 are implemented, registered in
 - **SNS topics** (`aws.sns.topic`, `collectors/sns.py`)
 
 Next steps for this layer are Phase 2/3 per `docs/ROADMAP.md`: scheduled discovery hardening (retries/backoff, dashboards/alarms), relationship resolvers (EC2↔VPC↔security-group, RDS↔VPC, load balancer↔target), and the API adapter foundation - not new collectors.
+
+## Phase 5 — Azure provider (complete, CRD side of ADR-006)
+
+All thirteen collectors mapping the AWS Phase 1 set onto Azure equivalents are implemented in `providers/azure/`, registered in `providers/azure/bootstrap.py`, covered by mocked unit tests in `tests/providers/azure/`, and enriched with cost via `providers/azure/enrichers/cost.AzureCostEnricher`. Runs from a new runtime host, `runtime_hosts/azure_functions/`, deployed via `deployment/azure/` (Terraform + `build.sh`, mirroring the AWS layout). Full service-mapping table and rationale: `docs/ADR-006-azure-provider.md`.
+
+- **Virtual Machines** (`azure.compute.virtual_machine`, `collectors/virtual_machine.py`) - equivalent of `aws.ec2.instance`
+- **Virtual Networks, subnets, NSGs** (`azure.network.virtual_network` / `azure.network.subnet` / `azure.network.security_group`, `collectors/network.py`) - equivalent of VPC/subnet/security group
+- **Storage Accounts** (`azure.storage.storage_account`, `collectors/storage.py`) - equivalent of `aws.s3.bucket`
+- **RBAC role definitions and assignments** (`azure.authorization.role_definition` / `azure.authorization.role_assignment`, `collectors/rbac.py`) - **partial** equivalent of AWS IAM only; no Microsoft Entra ID users/groups collector exists (Graph API, a separate auth scope - see below)
+- **Function Apps** (`azure.web.function_app`, `collectors/function_app.py`) - equivalent of `aws.lambda.function`
+- **Azure SQL databases** (`azure.sql.database`, `collectors/sql_database.py`) - equivalent of `aws.rds.instance`; SQL Database only, not Postgres/MySQL flexible servers or Managed Instance
+- **Load Balancers** (`azure.network.load_balancer`, `collectors/load_balancer.py`) - equivalent of ALB/NLB; Load Balancer (L4/NLB) only, not Application Gateway (L7/ALB)
+- **Cosmos DB accounts** (`azure.cosmosdb.database_account`, `collectors/cosmos_db.py`) - equivalent of `aws.dynamodb.table`
+- **Service Bus queues and topics** (`azure.servicebus.queue` / `azure.servicebus.topic`, `collectors/service_bus.py`) - equivalent of SQS/SNS
+
+Known limitations, not silently papered over:
+
+- **No Microsoft Entra ID (Azure AD) users/groups collector.** ARM RBAC (used here) governs *what a principal can do*; *who the principal is* lives in Entra ID, reachable only through Microsoft Graph - a different API, auth scope, and permission grant than this provider's `Reader`-equivalent role. `RoleAssignmentCollector.principal_id` is a Graph object ID CRD cannot resolve to a human-readable name without it.
+- **`AzureCollectionContext.credential` is typed `Any`, not `TokenCredential`.** Deliberate - see ADR-006 and `provider.py`'s docstring; avoids a guess about `azure-core`'s `Protocol` being `@runtime_checkable` that could break pydantic validation for every Azure run if wrong.
+- **Azure Functions packaging is unverified.** `deployment/azure/build.sh` vendors dependencies into `.python_packages/lib/site-packages` (the documented convention for skipping Oryx remote build) and the Function App targets the Python 3.13 runtime - neither has been validated against a real deployment. Treat the way `deployment/aws`'s packaging was treated before its first real deploy: plausible, not proven.
+- **Cost estimates are best-effort for VMs and SQL databases only**, mirroring AWS's EC2/RDS treatment - Function Apps, Cosmos DB, Service Bus, Load Balancers, and Storage Accounts get actual Cost Management spend only, never an estimate.
+  - VM on-demand estimate assumes Linux pricing (a Windows VM's licensing surcharge isn't accounted for).
+  - **Spot VMs get no rate estimate at all** - the Retail Prices API's spot filter is unmapped, and mislabeling the pay-as-you-go rate as a spot estimate would be actively misleading. Cost Management, tried first, still reports the real figure once a spot VM has billed.
+  - SQL database `skuName` matching against the Retail Prices API is best-effort, not validated against real billing data.
+- **No control-plane equivalent for Azure.** ADR-005's trigger-a-run/manage-the-schedule HTTP API was built specifically for TransformIQ's AWS-side integration; nothing has asked for it on Azure, so it wasn't spec-matched here. The Azure host's on-demand HTTP trigger is synchronous (matches AWS's pre-ADR-005 shape), not the async-invoke-and-202 pattern.
+- **No shared contract-test suite across providers yet.** ROADMAP's Phase 5 asked for tests verifying every provider produces valid unified resources; both providers now exist, making this possible, but the shared suite itself isn't built - each provider's tests currently only check its own collectors' output shape.
+- **Terraform remote state, again.** `deployment/azure`, like `deployment/aws`, has no backend configured - state is local.

@@ -1,0 +1,16 @@
+# Vendored into the deployment package by build.sh - not installed via
+# Oryx remote build. Kept in sync by hand with pyproject.toml's core +
+# [azure] extra dependencies.
+pydantic>=2.7
+pydantic-settings>=2.3
+azure-functions>=1.20
+azure-identity>=1.17
+azure-mgmt-compute>=33.0
+azure-mgmt-network>=25.0
+azure-mgmt-storage>=21.0
+azure-mgmt-authorization>=4.0
+azure-mgmt-web>=7.0
+azure-mgmt-sql>=4.0
+azure-mgmt-costmanagement>=4.0
+azure-mgmt-servicebus>=8.0
+azure-mgmt-cosmosdb>=9.0

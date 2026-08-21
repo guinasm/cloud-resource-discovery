@@ -31,24 +31,57 @@ jobs:
       - name: pytest
         run: pytest
 
-  terraform:
-    name: Terraform validate
+  # Cloud-agnostic deployment check: same steps for every cloud, matrixed
+  # over `deployment/<cloud>`, mirroring the "one contract, cloud-specific
+  # implementation" pattern ADR-003 already uses for the Terraform itself.
+  #
+  # This is NOT `terraform plan` - a real plan needs live credentials for
+  # both providers (azurerm authenticates its API client on init; the AWS
+  # config reads `data.aws_caller_identity`), which this workflow
+  # deliberately does not have. What runs here without any cloud
+  # credential: the deployment package actually builds, the Terraform is
+  # syntactically/internally valid, and a static security scan catches an
+  # accidental permission regression - not a live diff against real
+  # infrastructure. See TODO.md for what a real `plan`/`apply` stage would
+  # additionally require (remote state, OIDC trust, environment approval).
+  deployment-check:
+    name: Deployment check (${{ matrix.cloud }})
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: deployment/aws
+    strategy:
+      matrix:
+        cloud: [aws, azure]
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Stage the deployment package (build.sh)
+        working-directory: deployment/${{ matrix.cloud }}
+        run: bash build.sh
 
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.0"
 
       - name: Terraform fmt check
+        working-directory: deployment/${{ matrix.cloud }}
         run: terraform fmt -check -recursive
 
       - name: Terraform init (no backend)
+        working-directory: deployment/${{ matrix.cloud }}
         run: terraform init -backend=false
 
       - name: Terraform validate
+        working-directory: deployment/${{ matrix.cloud }}
         run: terraform validate
+
+      - name: Static security scan (Checkov)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: deployment/${{ matrix.cloud }}
+          quiet: true
+          # First pass: report findings without blocking merges. Tighten to
+          # false once the initial findings are triaged - see TODO.md.
+          soft_fail: true

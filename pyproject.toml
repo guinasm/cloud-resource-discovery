@@ -12,12 +12,33 @@ license = { text = "Apache-2.0" }
 dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
-    "boto3>=1.34",
-    "aws-lambda-powertools>=2.40",
 ]
 
 [project.optional-dependencies]
+# Cloud SDKs are split per provider extra, not main dependencies, so each
+# cloud's deployment package only vendors what that cloud's runtime host
+# needs (see deployment/aws/build.sh; deployment/azure relies on Azure's
+# own Oryx remote build against requirements-azure.txt instead of vendoring
+# - see docs/ADR-006-azure-provider.md).
+aws = [
+    "boto3>=1.34",
+    "aws-lambda-powertools>=2.40",
+]
+azure = [
+    "azure-identity>=1.17",
+    "azure-mgmt-compute>=33.0",
+    "azure-mgmt-network>=25.0",
+    "azure-mgmt-storage>=21.0",
+    "azure-mgmt-authorization>=4.0",
+    "azure-mgmt-web>=7.0",
+    "azure-mgmt-sql>=4.0",
+    "azure-mgmt-costmanagement>=4.0",
+    "azure-mgmt-servicebus>=8.0",
+    "azure-mgmt-cosmosdb>=9.0",
+    "azure-functions>=1.20",
+]
 dev = [
+    "crd[aws,azure]",
     "pytest>=8.0",
     "pytest-mock>=3.14",
     "ruff>=0.6",
