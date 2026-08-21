@@ -22,7 +22,7 @@ Runtime Host -> Discovery Engine -> Provider -> registered Collectors -> Normali
 - **Runtime hosts** (`src/crd/runtime_hosts/aws_lambda`, `src/crd/runtime_hosts/aws_api`, `src/crd/runtime_hosts/azure_functions`) are thin adapters that start the core application on their platform. None contain discovery business logic.
 - **Deployment** (`deployment/aws`, `deployment/azure`) is Terraform, organized per cloud.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the ADRs below for the full rationale.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the ADRs below for the full rationale
 
 ## Repository layout
 
