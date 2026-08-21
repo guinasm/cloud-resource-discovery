@@ -14,7 +14,7 @@ from typing import Any
 from azure.mgmt.storage import StorageManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance
+from crd.providers.azure.collectors._util import provenance, require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -26,7 +26,7 @@ class StorageAccountCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every Storage Account visible to the credential, across all regions."""
-        client = StorageManagementClient(context.credential, context.account)
+        client = StorageManagementClient(context.credential, require_subscription_id(context))
         return [self._normalize(account, context) for account in client.storage_accounts.list()]
 
     def _normalize(self, account: Any, context: AzureCollectionContext) -> Resource:

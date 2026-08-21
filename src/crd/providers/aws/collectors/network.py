@@ -8,6 +8,7 @@ them depends on the others, and a failure in one does not affect the rest.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from crd.core.models.resource import Resource
@@ -31,7 +32,7 @@ class VpcCollector:
                 resources.append(self._normalize(vpc, context))
         return resources
 
-    def _normalize(self, vpc: dict[str, Any], context: AwsCollectionContext) -> Resource:
+    def _normalize(self, vpc: Mapping[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_vpcs` entry into a `Resource`."""
         vpc_id = vpc["VpcId"]
         tags = key_value_tags(vpc.get("Tags"))
@@ -70,7 +71,7 @@ class SubnetCollector:
                 resources.append(self._normalize(subnet, context))
         return resources
 
-    def _normalize(self, subnet: dict[str, Any], context: AwsCollectionContext) -> Resource:
+    def _normalize(self, subnet: Mapping[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_subnets` entry into a `Resource`."""
         subnet_id = subnet["SubnetId"]
         tags = key_value_tags(subnet.get("Tags"))
@@ -111,7 +112,7 @@ class SecurityGroupCollector:
                 resources.append(self._normalize(group, context))
         return resources
 
-    def _normalize(self, group: dict[str, Any], context: AwsCollectionContext) -> Resource:
+    def _normalize(self, group: Mapping[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_security_groups` entry into a `Resource`."""
         group_id = group["GroupId"]
         tags = key_value_tags(group.get("Tags"))

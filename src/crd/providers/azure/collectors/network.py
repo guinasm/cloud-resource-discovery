@@ -19,7 +19,7 @@ from typing import Any
 from azure.mgmt.network import NetworkManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance
+from crd.providers.azure.collectors._util import provenance, require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -31,7 +31,7 @@ class VirtualNetworkCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every VNet visible to the credential, across all regions."""
-        client = NetworkManagementClient(context.credential, context.account)
+        client = NetworkManagementClient(context.credential, require_subscription_id(context))
         return [self._normalize(vnet, context) for vnet in client.virtual_networks.list_all()]
 
     def _normalize(self, vnet: Any, context: AzureCollectionContext) -> Resource:
@@ -64,7 +64,7 @@ class SubnetCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every subnet embedded in every VNet visible to the credential."""
-        client = NetworkManagementClient(context.credential, context.account)
+        client = NetworkManagementClient(context.credential, require_subscription_id(context))
         resources: list[Resource] = []
         for vnet in client.virtual_networks.list_all():
             for subnet in vnet.subnets or []:
@@ -103,10 +103,8 @@ class NetworkSecurityGroupCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every NSG visible to the credential, across all regions."""
-        client = NetworkManagementClient(context.credential, context.account)
-        return [
-            self._normalize(nsg, context) for nsg in client.network_security_groups.list_all()
-        ]
+        client = NetworkManagementClient(context.credential, require_subscription_id(context))
+        return [self._normalize(nsg, context) for nsg in client.network_security_groups.list_all()]
 
     def _normalize(self, nsg: Any, context: AzureCollectionContext) -> Resource:
         """Map one raw `NetworkSecurityGroup` entry into a `Resource`."""

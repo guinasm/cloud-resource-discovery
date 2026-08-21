@@ -42,9 +42,7 @@ def test_collect_normalizes_queue_and_fetches_attributes_and_tags(
     assert resource.metadata["fifo_queue"] is False
     assert resource.metadata["visibility_timeout_seconds"] == "30"
 
-    client.get_queue_attributes.assert_called_once_with(
-        QueueUrl=queue_url, AttributeNames=["All"]
-    )
+    client.get_queue_attributes.assert_called_once_with(QueueUrl=queue_url, AttributeNames=["All"])
 
 
 def test_collect_propagates_client_errors(aws_context: AwsCollectionContext) -> None:

@@ -10,6 +10,7 @@ empty tags rather than treated as a collection failure.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -32,7 +33,7 @@ class S3BucketCollector:
         return [self._normalize(bucket, client, context) for bucket in response.get("Buckets", [])]
 
     def _normalize(
-        self, bucket: dict[str, Any], client: Any, context: AwsCollectionContext
+        self, bucket: Mapping[str, Any], client: Any, context: AwsCollectionContext
     ) -> Resource:
         """Map one raw `list_buckets` entry, enriched with location and tags, into a `Resource`."""
         name = bucket["Name"]

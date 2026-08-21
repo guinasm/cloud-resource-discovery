@@ -20,7 +20,11 @@ from typing import Any
 from azure.mgmt.sql import SqlManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance, resource_group_from_id
+from crd.providers.azure.collectors._util import (
+    provenance,
+    require_subscription_id,
+    resource_group_from_id,
+)
 from crd.providers.azure.provider import AzureCollectionContext
 
 _SYSTEM_DATABASE_NAMES = {"master"}
@@ -34,11 +38,11 @@ class SqlDatabaseCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every user database on every SQL server in the subscription."""
-        client = SqlManagementClient(context.credential, context.account)
+        client = SqlManagementClient(context.credential, require_subscription_id(context))
         resources: list[Resource] = []
         for server in client.servers.list():
             resource_group = resource_group_from_id(server.id)
-            if resource_group is None:
+            if resource_group is None or server.name is None:
                 continue
             for database in client.databases.list_by_server(resource_group, server.name):
                 if database.name in _SYSTEM_DATABASE_NAMES:

@@ -12,7 +12,7 @@ from typing import Any
 from azure.mgmt.compute import ComputeManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance
+from crd.providers.azure.collectors._util import provenance, require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -24,7 +24,7 @@ class VirtualMachineCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every VM visible to the credential, across all regions."""
-        client = ComputeManagementClient(context.credential, context.account)
+        client = ComputeManagementClient(context.credential, require_subscription_id(context))
         return [self._normalize(vm, context) for vm in client.virtual_machines.list_all()]
 
     def _normalize(self, vm: Any, context: AzureCollectionContext) -> Resource:

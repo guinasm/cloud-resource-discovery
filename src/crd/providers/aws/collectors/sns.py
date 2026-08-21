@@ -35,14 +35,10 @@ class SnsTopicCollector:
                 resources.append(self._normalize(topic["TopicArn"], client, context))
         return resources
 
-    def _normalize(
-        self, topic_arn: str, client: Any, context: AwsCollectionContext
-    ) -> Resource:
+    def _normalize(self, topic_arn: str, client: Any, context: AwsCollectionContext) -> Resource:
         """Fetch a topic's attributes and tags, and map them into a `Resource`."""
         attributes = client.get_topic_attributes(TopicArn=topic_arn).get("Attributes", {})
-        tags = key_value_tags(
-            client.list_tags_for_resource(ResourceArn=topic_arn).get("Tags", [])
-        )
+        tags = key_value_tags(client.list_tags_for_resource(ResourceArn=topic_arn).get("Tags", []))
         topic_name = topic_arn.rsplit(":", 1)[-1]
         return Resource(
             provider="aws",

@@ -35,9 +35,7 @@ def test_register_azure_collectors_populates_the_registry() -> None:
 
 def test_provider_build_context_uses_the_built_credential(mocker: MockerFixture) -> None:
     fake_credential = mocker.Mock(name="TokenCredential")
-    mocker.patch(
-        "crd.providers.azure.provider.build_credential", return_value=fake_credential
-    )
+    mocker.patch("crd.providers.azure.provider.build_credential", return_value=fake_credential)
     provider = AzureDiscoveryProvider(collectors=[])
 
     context = provider.build_context(

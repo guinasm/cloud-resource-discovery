@@ -12,7 +12,9 @@ from crd.providers.aws.provider import AwsCollectionContext
 
 
 class TestVpcCollector:
-    def test_collect_returns_empty_list_when_no_vpcs(self, aws_context: AwsCollectionContext) -> None:
+    def test_collect_returns_empty_list_when_no_vpcs(
+        self, aws_context: AwsCollectionContext
+    ) -> None:
         client = aws_context.session.client.return_value
         client.get_paginator.return_value.paginate.return_value = [{"Vpcs": []}]
 

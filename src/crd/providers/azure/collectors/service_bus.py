@@ -20,7 +20,11 @@ from typing import Any
 from azure.mgmt.servicebus import ServiceBusManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance, resource_group_from_id
+from crd.providers.azure.collectors._util import (
+    provenance,
+    require_subscription_id,
+    resource_group_from_id,
+)
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -32,19 +36,17 @@ class ServiceBusQueueCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every queue in every Service Bus namespace in the subscription."""
-        client = ServiceBusManagementClient(context.credential, context.account)
+        client = ServiceBusManagementClient(context.credential, require_subscription_id(context))
         resources: list[Resource] = []
         for namespace in client.namespaces.list():
             resource_group = resource_group_from_id(namespace.id)
-            if resource_group is None:
+            if resource_group is None or namespace.name is None:
                 continue
             for queue in client.queues.list_by_namespace(resource_group, namespace.name):
                 resources.append(self._normalize(queue, namespace, context))
         return resources
 
-    def _normalize(
-        self, queue: Any, namespace: Any, context: AzureCollectionContext
-    ) -> Resource:
+    def _normalize(self, queue: Any, namespace: Any, context: AzureCollectionContext) -> Resource:
         """Map one raw `SBQueue` entry (with its parent namespace) into a `Resource`."""
         return Resource(
             provider="azure",
@@ -75,19 +77,17 @@ class ServiceBusTopicCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every topic in every Service Bus namespace in the subscription."""
-        client = ServiceBusManagementClient(context.credential, context.account)
+        client = ServiceBusManagementClient(context.credential, require_subscription_id(context))
         resources: list[Resource] = []
         for namespace in client.namespaces.list():
             resource_group = resource_group_from_id(namespace.id)
-            if resource_group is None:
+            if resource_group is None or namespace.name is None:
                 continue
             for topic in client.topics.list_by_namespace(resource_group, namespace.name):
                 resources.append(self._normalize(topic, namespace, context))
         return resources
 
-    def _normalize(
-        self, topic: Any, namespace: Any, context: AzureCollectionContext
-    ) -> Resource:
+    def _normalize(self, topic: Any, namespace: Any, context: AzureCollectionContext) -> Resource:
         """Map one raw `SBTopic` entry (with its parent namespace) into a `Resource`."""
         return Resource(
             provider="azure",

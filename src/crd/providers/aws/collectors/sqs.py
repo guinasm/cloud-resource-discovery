@@ -34,13 +34,11 @@ class SqsQueueCollector:
                 resources.append(self._normalize(queue_url, client, context))
         return resources
 
-    def _normalize(
-        self, queue_url: str, client: Any, context: AwsCollectionContext
-    ) -> Resource:
+    def _normalize(self, queue_url: str, client: Any, context: AwsCollectionContext) -> Resource:
         """Fetch a queue's attributes and tags, and map them into a `Resource`."""
-        attributes = client.get_queue_attributes(
-            QueueUrl=queue_url, AttributeNames=["All"]
-        ).get("Attributes", {})
+        attributes = client.get_queue_attributes(QueueUrl=queue_url, AttributeNames=["All"]).get(
+            "Attributes", {}
+        )
         tags = client.list_queue_tags(QueueUrl=queue_url).get("Tags", {})
         queue_arn = attributes["QueueArn"]
         queue_name = queue_arn.rsplit(":", 1)[-1]

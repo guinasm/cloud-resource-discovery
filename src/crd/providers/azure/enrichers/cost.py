@@ -39,6 +39,7 @@ from typing import Any
 from azure.mgmt.costmanagement import CostManagementClient
 
 from crd.core.models.resource import Cost, Resource
+from crd.providers.azure.collectors._util import require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 _LOOKBACK_DAYS = 1
@@ -64,9 +65,7 @@ class AzureCostEnricher:
 
     name = "azure.cost"
 
-    def enrich(
-        self, resources: list[Resource], context: AzureCollectionContext
-    ) -> list[Resource]:
+    def enrich(self, resources: list[Resource], context: AzureCollectionContext) -> list[Resource]:
         return [self._with_cost(resource, context) for resource in resources]
 
     def _with_cost(self, resource: Resource, context: AzureCollectionContext) -> Resource:
@@ -139,10 +138,18 @@ class AzureCostEnricher:
     ) -> tuple[float, str] | None:
         """Sum actual cost for this resource's ARM id over the lookback window."""
         try:
-            client = CostManagementClient(context.credential, context.account)
+            subscription_id = require_subscription_id(context)
+            client = CostManagementClient(context.credential, subscription_id)
             end = date.today()
             start = end - timedelta(days=_LOOKBACK_DAYS)
-            scope = f"/subscriptions/{context.account}"
+            scope = f"/subscriptions/{subscription_id}"
+            # azure-mgmt-costmanagement's stubs only declare a typed
+            # `QueryDefinition` model for `parameters`, but the SDK's
+            # serialization layer accepts an equivalent plain dict at
+            # runtime (a well-established azure-mgmt convention) - building
+            # the nested model classes instead isn't verifiable without a
+            # live account, so this is a documented, deliberate ignore
+            # rather than an untested "fix."
             parameters = {
                 "type": "ActualCost",
                 "timeframe": "Custom",
@@ -159,7 +166,7 @@ class AzureCostEnricher:
                     },
                 },
             }
-            result = client.query.usage(scope, parameters)
+            result = client.query.usage(scope, parameters)  # type: ignore[call-overload]
         except Exception:  # noqa: BLE001 - cost data unavailability is expected
             return None
 

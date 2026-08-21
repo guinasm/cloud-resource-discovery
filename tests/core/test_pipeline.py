@@ -30,15 +30,15 @@ class FailingCollector:
 
 class FakeResolver:
     def resolve(self, resources: list[Resource], context: CollectionContext) -> list[Resource]:
-        return [
-            r.model_copy(update={"relationships": [Relationship(type="tagged", target_resource_id="x")]})
-            for r in resources
-        ]
+        tag = Relationship(type="tagged", target_resource_id="x")
+        return [r.model_copy(update={"relationships": [tag]}) for r in resources]
 
 
 class FakeEnricher:
     def enrich(self, resources: list[Resource], context: CollectionContext) -> list[Resource]:
-        return [r.model_copy(update={"metadata": {**r.metadata, "enriched": True}}) for r in resources]
+        return [
+            r.model_copy(update={"metadata": {**r.metadata, "enriched": True}}) for r in resources
+        ]
 
 
 def _request() -> DiscoveryRequest:

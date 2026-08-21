@@ -22,8 +22,7 @@ def _vm_resource(**metadata_overrides: object) -> Resource:
         service="compute",
         resource_type="virtual_machine",
         native_id=(
-            "/subscriptions/sub/resourceGroups/rg/providers/"
-            "Microsoft.Compute/virtualMachines/vm-1"
+            "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-1"
         ),
         region="eastus",
         metadata=metadata,
@@ -146,9 +145,7 @@ def test_spot_vm_never_gets_a_retail_price_estimate(
     cost_client.query.usage.return_value = _empty_cost_query_result()
     urlopen = _mock_retail_prices(mocker, [{"retailPrice": 0.096, "productName": "VM"}])
 
-    [result] = AzureCostEnricher().enrich(
-        [_vm_resource(pricing_model="spot")], azure_context
-    )
+    [result] = AzureCostEnricher().enrich([_vm_resource(pricing_model="spot")], azure_context)
 
     assert result.cost is None
     urlopen.assert_not_called()

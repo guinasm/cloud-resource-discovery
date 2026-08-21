@@ -12,6 +12,7 @@ estimate to fall back to.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from crd.core.models.resource import Resource
@@ -36,7 +37,7 @@ class LambdaFunctionCollector:
         return resources
 
     def _normalize(
-        self, function: dict[str, Any], client: Any, context: AwsCollectionContext
+        self, function: Mapping[str, Any], client: Any, context: AwsCollectionContext
     ) -> Resource:
         """Map one raw `list_functions` entry into a `Resource`, fetching its tags."""
         function_arn = function["FunctionArn"]

@@ -14,7 +14,7 @@ from typing import Any
 from azure.mgmt.cosmosdb import CosmosDBManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance
+from crd.providers.azure.collectors._util import provenance, require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -26,7 +26,7 @@ class CosmosDbAccountCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every Cosmos DB account visible to the credential, across all regions."""
-        client = CosmosDBManagementClient(context.credential, context.account)
+        client = CosmosDBManagementClient(context.credential, require_subscription_id(context))
         return [self._normalize(account, context) for account in client.database_accounts.list()]
 
     def _normalize(self, account: Any, context: AzureCollectionContext) -> Resource:

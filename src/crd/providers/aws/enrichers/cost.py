@@ -152,9 +152,7 @@ class CostEnricher:
         )
 
     @staticmethod
-    def _actual_cost(
-        resource: Resource, context: AwsCollectionContext
-    ) -> tuple[float, str] | None:
+    def _actual_cost(resource: Resource, context: AwsCollectionContext) -> tuple[float, str] | None:
         """Sum actual `UnblendedCost` for this resource's ARN over the lookback window."""
         try:
             client = context.session.client("ce", region_name=_COST_EXPLORER_REGION)

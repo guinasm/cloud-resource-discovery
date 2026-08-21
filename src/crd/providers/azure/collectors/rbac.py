@@ -29,7 +29,11 @@ from typing import Any
 from azure.mgmt.authorization import AuthorizationManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance, resource_group_from_id
+from crd.providers.azure.collectors._util import (
+    provenance,
+    require_subscription_id,
+    resource_group_from_id,
+)
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -41,7 +45,7 @@ class RoleDefinitionCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every custom (non-built-in) role definition in the subscription."""
-        client = AuthorizationManagementClient(context.credential, context.account)
+        client = AuthorizationManagementClient(context.credential, require_subscription_id(context))
         scope = f"/subscriptions/{context.account}"
         definitions = client.role_definitions.list(scope, filter="type eq 'CustomRole'")
         return [self._normalize(d, context) for d in definitions]
@@ -78,7 +82,7 @@ class RoleAssignmentCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every role assignment in the subscription."""
-        client = AuthorizationManagementClient(context.credential, context.account)
+        client = AuthorizationManagementClient(context.credential, require_subscription_id(context))
         return [
             self._normalize(a, context) for a in client.role_assignments.list_for_subscription()
         ]

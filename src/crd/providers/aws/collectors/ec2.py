@@ -8,6 +8,7 @@ response mapping are isolated in this module.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from crd.core.models.resource import Resource
@@ -36,7 +37,7 @@ class Ec2InstanceCollector:
                     resources.append(self._normalize(instance, context))
         return resources
 
-    def _normalize(self, instance: dict[str, Any], context: AwsCollectionContext) -> Resource:
+    def _normalize(self, instance: Mapping[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_instances` entry into a `Resource`."""
         instance_id = instance["InstanceId"]
         tags = key_value_tags(instance.get("Tags"))

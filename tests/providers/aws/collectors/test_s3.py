@@ -81,9 +81,7 @@ def test_collect_propagates_unexpected_tagging_errors(aws_context: AwsCollection
 
 def test_collect_aggregates_multiple_buckets(aws_context: AwsCollectionContext) -> None:
     client = aws_context.session.client.return_value
-    client.list_buckets.return_value = {
-        "Buckets": [{"Name": "bucket-a"}, {"Name": "bucket-b"}]
-    }
+    client.list_buckets.return_value = {"Buckets": [{"Name": "bucket-a"}, {"Name": "bucket-b"}]}
     client.get_bucket_location.return_value = {"LocationConstraint": "sa-east-1"}
     client.get_bucket_tagging.return_value = {"TagSet": []}
 

@@ -13,6 +13,7 @@ this resource type.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from crd.core.models.resource import Resource
@@ -38,7 +39,7 @@ class DynamoDbTableCollector:
         return resources
 
     def _normalize(
-        self, table: dict[str, Any], client: Any, context: AwsCollectionContext
+        self, table: Mapping[str, Any], client: Any, context: AwsCollectionContext
     ) -> Resource:
         """Map one raw `describe_table` entry into a `Resource`, fetching its tags."""
         table_arn = table["TableArn"]

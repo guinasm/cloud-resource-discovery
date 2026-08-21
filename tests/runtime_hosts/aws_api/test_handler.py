@@ -15,6 +15,8 @@ from crd.runtime_hosts.aws_api import handler
 
 @pytest.fixture(autouse=True)
 def control_plane_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # POWERTOOLS_METRICS_NAMESPACE is deliberately not set here - see
+    # conftest.py for why a per-test monkeypatch is too late for it.
     monkeypatch.setenv("CRD_CONTROL_DISCOVERY_FUNCTION_NAME", "crd-dev-discovery")
     monkeypatch.setenv("CRD_CONTROL_SCHEDULE_RULE_NAME", "crd-dev-scheduled-discovery")
     monkeypatch.setenv("CRD_CONTROL_AUTH_SECRET_ID", "crd-dev-control-plane-key")

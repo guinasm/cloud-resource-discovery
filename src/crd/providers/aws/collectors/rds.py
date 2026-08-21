@@ -12,6 +12,7 @@ Price List estimate, the same way it uses EC2's `pricing_model`.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from crd.core.models.resource import Resource
@@ -35,7 +36,7 @@ class RdsInstanceCollector:
                 resources.append(self._normalize(instance, context))
         return resources
 
-    def _normalize(self, instance: dict[str, Any], context: AwsCollectionContext) -> Resource:
+    def _normalize(self, instance: Mapping[str, Any], context: AwsCollectionContext) -> Resource:
         """Map one raw `describe_db_instances` entry into a `Resource`."""
         instance_id = instance["DBInstanceIdentifier"]
         tags = key_value_tags(instance.get("TagList"))

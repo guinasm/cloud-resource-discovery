@@ -58,9 +58,7 @@ def test_collect_batches_describe_tags_calls_at_twenty_arns(
 ) -> None:
     client = aws_context.session.client.return_value
     load_balancers = [_load_balancer(f"lb-{i}") for i in range(25)]
-    client.get_paginator.return_value.paginate.return_value = [
-        {"LoadBalancers": load_balancers}
-    ]
+    client.get_paginator.return_value.paginate.return_value = [{"LoadBalancers": load_balancers}]
     client.describe_tags.return_value = {"TagDescriptions": []}
 
     resources = LoadBalancerCollector().collect(aws_context)

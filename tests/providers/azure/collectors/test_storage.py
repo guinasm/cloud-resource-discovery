@@ -27,8 +27,7 @@ def test_collect_normalizes_storage_account_fields(
     azure_context: AzureCollectionContext, mock_client: SimpleNamespace
 ) -> None:
     account_id = (
-        "/subscriptions/sub/resourceGroups/rg/providers/"
-        "Microsoft.Storage/storageAccounts/mystorage"
+        "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/mystorage"
     )
     account = SimpleNamespace(
         id=account_id,

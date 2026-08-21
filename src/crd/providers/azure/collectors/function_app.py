@@ -14,7 +14,7 @@ from typing import Any
 from azure.mgmt.web import WebSiteManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance
+from crd.providers.azure.collectors._util import provenance, require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -26,7 +26,7 @@ class FunctionAppCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every Function App visible to the credential, across all regions."""
-        client = WebSiteManagementClient(context.credential, context.account)
+        client = WebSiteManagementClient(context.credential, require_subscription_id(context))
         return [
             self._normalize(site, context)
             for site in client.web_apps.list()

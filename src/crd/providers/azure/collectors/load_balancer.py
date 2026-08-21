@@ -14,7 +14,7 @@ from typing import Any
 from azure.mgmt.network import NetworkManagementClient
 
 from crd.core.models.resource import Resource
-from crd.providers.azure.collectors._util import provenance
+from crd.providers.azure.collectors._util import provenance, require_subscription_id
 from crd.providers.azure.provider import AzureCollectionContext
 
 
@@ -26,7 +26,7 @@ class LoadBalancerCollector:
 
     def collect(self, context: AzureCollectionContext) -> list[Resource]:
         """Return every Load Balancer visible to the credential, across all regions."""
-        client = NetworkManagementClient(context.credential, context.account)
+        client = NetworkManagementClient(context.credential, require_subscription_id(context))
         return [self._normalize(lb, context) for lb in client.load_balancers.list_all()]
 
     def _normalize(self, lb: Any, context: AzureCollectionContext) -> Resource:
