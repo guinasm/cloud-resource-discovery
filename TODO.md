@@ -164,3 +164,28 @@ Known limitations, not silently papered over:
 - **No control-plane equivalent for Azure.** ADR-005's trigger-a-run/manage-the-schedule HTTP API was built specifically for TransformIQ's AWS-side integration; nothing has asked for it on Azure, so it wasn't spec-matched here. The Azure host's on-demand HTTP trigger is synchronous (matches AWS's pre-ADR-005 shape), not the async-invoke-and-202 pattern.
 - **No shared contract-test suite across providers yet.** ROADMAP's Phase 5 asked for tests verifying every provider produces valid unified resources; both providers now exist, making this possible, but the shared suite itself isn't built - each provider's tests currently only check its own collectors' output shape.
 - **Terraform remote state, again.** `deployment/azure`, like `deployment/aws`, has no backend configured - state is local.
+
+## Phase 6 — IBM Cloud provider (collectors only, no deployment)
+
+All twelve collectors mapping the AWS Phase 1 / Azure Phase 5 set onto IBM Cloud equivalents are implemented in `providers/ibm/`, registered in `providers/ibm/bootstrap.py`, covered by mocked unit tests in `tests/providers/ibm/`, and enriched with cost via `providers/ibm/enrichers/cost.IbmCostEnricher`. **Deployment was deliberately not built this pass** - no `deployment/ibm/` Terraform, no `runtime_hosts/ibm_*` runtime host, by explicit request. This delivery proves collection + cost + the provider-agnostic TransformIQ/XLSX export flow only (`tests/integrations/transformiq/test_ibm_flow.py`). Full service-mapping table and rationale: `docs/ADR-008-ibm-cloud-provider.md`.
+
+- **VPC instances** (`ibm.vpc.instance`, `collectors/vpc_instance.py`) - equivalent of `aws.ec2.instance` / `azure.compute.virtual_machine`
+- **VPCs, subnets, security groups** (`ibm.vpc.vpc` / `.subnet` / `.security_group`, `collectors/network.py`) - equivalent of VPC/subnet/security group and VNet/subnet/NSG
+- **Load Balancers** (`ibm.vpc.load_balancer`, `collectors/load_balancer.py`) - equivalent of ALB/NLB and Azure Load Balancer; IBM has one Load Balancer type covering both L4 and L7, so unlike AWS/Azure there is no variant carve-out here
+- **Cloud Object Storage instances** (`ibm.cos.instance`, `collectors/cos.py`) - equivalent of `aws.s3.bucket` / Storage Account; instance-level, not per-bucket
+- **IAM access groups, service IDs, policies** (`ibm.iam.access_group` / `.service_id` / `.policy`, `collectors/iam.py`) - equivalent of `aws.iam.role`/`.user`/`.policy`; **no human-user collector** - IBM Cloud has no account-scoped "list every human user" API, service IDs (non-person identities) are the closest analog
+- **Databases-for-X instances** (`ibm.databases.instance`, `collectors/databases.py`) - equivalent of `aws.rds.instance` / SQL Database; one collector across every engine (Postgres, MySQL, Redis, Mongo, ...), engine parsed from the CRN
+- **Cloudant instances** (`ibm.cloudant.instance`, `collectors/cloudant.py`) - equivalent of DynamoDB / Cosmos DB; instance-level
+- **Event Streams instances** (`ibm.event_streams.instance`, `collectors/event_streams.py`) - equivalent of SQS+SNS / Service Bus queue+topic, **coarser than both**: instance-level only, individual Kafka topics are a data-plane (Kafka Admin API) concept, not Resource-Controller-listable
+
+Known limitations, not silently papered over:
+
+- **No IBM Cloud Functions collector.** No clean SDK in `ibm-platform-services` - it's OpenWhisk's own REST API, a different integration shape than every other collector here.
+- **No per-resource tags.** `tags={}` for every IBM resource type in v1: the `ibm-vpc` SDK's VPC-family resources carry no tags field in the installed SDK version (the original plan assumed otherwise - corrected during implementation, see ADR-008), and Resource-Controller-listed instances would need a separate Global Tagging API call per resource, not built this pass.
+- **Cost estimates are actual-spend-only** (`UsageReportsV4.get_resource_usage_account`, current billing month) - **no rate-estimate fallback tier**, unlike AWS's Price List API/EC2 spot pricing and Azure's Retail Prices API. IBM's Global Catalog pricing API needs live account plan data to turn into a meaningful per-resource rate; not solved speculatively.
+- **Resource Controller service classification uses the CRN's service-name segment, not `resource_id`.** The original plan assumed a `resource_id` "prefix" filter; verified during implementation that `ResourceInstance.resource_id` is an opaque Global Catalog GUID, not a shared human-readable prefix - see `collectors/_util.py::list_resource_instances_by_prefix` and ADR-008's "verified deviation" section.
+- **`IamAccessGroupsV2`, not `V1`.** The installed `ibm-platform-services` package only ships `V2` of that client; the plan's `V1` name was a guess, corrected during implementation.
+- **`ServiceIdCollector` paginates by hand.** `IamIdentityV1.list_service_ids` has no generated `*Pager` helper (unlike access groups/policies) - implemented via its own documented `pagetoken`/`next` cursor contract instead.
+- **`IbmCollectionContext.authenticator` is typed `Any`, not `Authenticator`.** Deliberate - see ADR-008 and `provider.py`'s docstring; same reasoning as `AzureCollectionContext.credential`.
+- **No deployment artifacts of any kind.** By explicit request - see ADR-008's "Deployment" section. A future `deployment/ibm/` + `runtime_hosts/ibm_*` follow-up would mirror `deployment/azure`'s shape.
+- **No shared contract-test suite across all three providers yet** - same open item Azure's Phase 5 section already flags; three providers now exist, making it more valuable, but the shared suite itself still isn't built.
